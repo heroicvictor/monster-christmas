@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#071d29" />
+    <title>Monstar Christmas</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&family=Playfair+Display:wght@800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./src/style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./node_modules/three/build/three.module.js",
+          "three/addons/": "./node_modules/three/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="world" aria-label="Interactive 3D Christmas monster world"></canvas>
+
+      <div class="vignette"></div>
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Monstar Christmas home">
+          <span class="brand-mark">M</span>
+          <span>MONSTAR<br><strong>CHRISTMAS</strong></span>
+        </a>
+        <div class="night-badge"><span></span> CHRISTMAS EVE · 11:48 PM</div>
+        <div class="top-actions">
+          <button id="hand-button" class="pill-button hand-button" aria-label="Turn on automatic giant hand actions" aria-pressed="false" title="Start automatic hand actions (H)">
+            <span aria-hidden="true">✋</span> HAND
+          </button>
+          <button id="trash-toggle" class="pill-button trash-button" aria-pressed="false" title="Throw monsters off the map (T)">
+            <span aria-hidden="true">⌫</span> TRASH
+          </button>
+          <button id="impersonate-toggle" class="pill-button" aria-pressed="false" title="Impersonate a monster (M)">BE A MONSTER</button>
+          <button id="sound-toggle" class="icon-button" aria-label="Toggle ambient sound" title="Toggle sound">♪</button>
+          <button id="help-button" class="icon-button" aria-label="Show controls" title="Controls">?</button>
+        </div>
+      </header>
+
+      <section class="hero-copy">
+        <p class="eyebrow">A VERY NAUGHTY NORTH POLE</p>
+        <h1>Silent night.<br><em>Chaotic monsters.</em></h1>
+        <p>Drop a little mischief from the sky and watch the mayhem unfold.</p>
+      </section>
+
+      <section class="world-stats" aria-label="World statistics">
+        <div><strong id="monster-count">5</strong><span>MONSTERS</span></div>
+        <div><strong id="chaos-meter">24%</strong><span>CHAOS LEVEL</span></div>
+        <div><strong id="gift-count">8</strong><span>GIFTS LEFT</span></div>
+      </section>
+
+      <aside class="event-panel">
+        <div class="panel-title"><span class="live-dot"></span> LIVE FROM THE NORTH POLE <button id="clear-events" aria-label="Clear event log">×</button></div>
+        <div id="event-log" class="event-log" aria-live="polite"></div>
+      </aside>
+
+      <section class="drop-console">
+        <div class="console-heading">
+          <span><i>✦</i> DROP SOME MISCHIEF</span>
+          <small>CLICK ANYWHERE IN THE WORLD</small>
+        </div>
+        <div class="drop-options">
+          <button class="drop-option active" data-drop="present" aria-pressed="true">
+            <span class="drop-icon present-icon">▣</span>
+            <span><strong>Present</strong><small>Worth fighting for</small></span>
+          </button>
+          <button class="drop-option" data-drop="surprise" aria-pressed="false">
+            <span class="drop-icon surprise-icon">★</span>
+            <span><strong>Surprise</strong><small>Totally a present</small></span>
+          </button>
+          <button class="drop-option" data-drop="snowball" aria-pressed="false">
+            <span class="drop-icon snowball-icon">●</span>
+            <span><strong>Snowball</strong><small>Instant grudge</small></span>
+          </button>
+          <button class="drop-option" data-drop="coal" aria-pressed="false">
+            <span class="drop-icon coal-icon">◆</span>
+            <span><strong>Lump of coal</strong><small>Very naughty</small></span>
+          </button>
+          <button class="drop-option" data-drop="monster" aria-pressed="false" aria-expanded="false" aria-controls="monster-picker">
+            <span class="drop-icon monster-icon">☃</span>
+            <span><strong>Monster</strong><small id="selected-monster-label">Choose your monster</small></span>
+          </button>
+          <button class="drop-option" data-drop="axe" aria-pressed="false">
+            <span class="drop-icon axe-icon">🪓</span>
+            <span><strong>Axe</strong><small>Ground cleave</small></span>
+          </button>
+        </div>
+        <div class="console-tip"><span>☝</span> Select an item, then click the ground to drop it</div>
+      </section>
+
+      <section id="monster-picker" class="monster-picker" aria-label="Choose a monster" aria-hidden="true">
+        <div class="picker-heading">
+          <div>
+            <span class="eyebrow">CHOOSE YOUR CHAOS</span>
+            <h2>Who are we dropping?</h2>
+          </div>
+          <button id="monster-picker-close" class="picker-close" aria-label="Close monster chooser">×</button>
+        </div>
+        <div class="monster-choices">
+          <button class="monster-choice active" data-monster="hat" aria-pressed="true">
+            <span class="monster-portrait hat-portrait" aria-hidden="true">♟</span>
+            <strong>Grumble</strong>
+            <small>Hat monster</small>
+          </button>
+          <button class="monster-choice" data-monster="snowman" aria-pressed="false">
+            <span class="monster-portrait snowman-portrait" aria-hidden="true">☃</span>
+            <strong>Frostbite</strong>
+            <small>Snowman</small>
+          </button>
+          <button class="monster-choice" data-monster="crab" aria-pressed="false">
+            <span class="monster-portrait crab-portrait" aria-hidden="true">♋</span>
+            <strong>Snip</strong>
+            <small>Crab monster</small>
+          </button>
+          <button class="monster-choice" data-monster="bat" aria-pressed="false">
+            <span class="monster-portrait bat-portrait" aria-hidden="true">⌁</span>
+            <strong>Fang</strong>
+            <small>Bat monster</small>
+          </button>
+          <button class="monster-choice" data-monster="jerk" aria-pressed="false">
+            <span class="monster-portrait jerk-portrait" aria-hidden="true">☠</span>
+            <strong>Jerk</strong>
+            <small>Coal thrower</small>
+          </button>
+        </div>
+        <p class="picker-tip">Pick a monster, then click the snow to drop it into the world.</p>
+      </section>
+
+      <section id="monster-hud" class="drop-console monster-hud" aria-hidden="true">
+        <div class="console-heading">
+          <span><i>🎭</i> IMPERSONATING: <strong id="impersonate-name">Grumble</strong> <em id="impersonate-type">HAT MONSTER</em> <span id="impersonate-gear" class="gear-badge" hidden></span></span>
+          <div class="hud-controls">
+            <button id="switch-monster" class="hud-mini-btn" title="Switch monster (Tab)">SWITCH [TAB]</button>
+            <button id="exit-impersonate" class="hud-mini-btn exit" title="Exit monster mode (Esc)">EXIT [ESC]</button>
+          </div>
+        </div>
+        <div class="drop-options">
+          <button class="drop-option monster-action" data-action="prank">
+            <span class="drop-icon prank-icon">⚡</span>
+            <span><strong>Prank [Q]</strong><small>Spook nearby</small></span>
+          </button>
+          <button class="drop-option monster-action" data-action="snowball">
+            <span class="drop-icon snowball-icon">●</span>
+            <span><strong>Throw [E]</strong><small>Snowball toss</small></span>
+          </button>
+          <button class="drop-option monster-action" data-action="punch">
+            <span class="drop-icon punch-icon">👊</span>
+            <span><strong>Punch [R]</strong><small>Wallop nearby</small></span>
+          </button>
+          <button class="drop-option monster-action" data-action="taunt">
+            <span class="drop-icon taunt-icon">!</span>
+            <span><strong>Taunt [F]</strong><small>Talk trash</small></span>
+          </button>
+          <button class="drop-option monster-action use-item-action" data-action="use">
+            <span class="drop-icon use-item-icon">✦</span>
+            <span><strong>Use Item [G]</strong><small id="use-item-label">Find a present</small></span>
+          </button>
+          <button class="drop-option monster-action" data-action="jump">
+            <span class="drop-icon jump-icon">↑</span>
+            <span><strong>Hop [SPACE]</strong><small>Leap in snow</small></span>
+          </button>
+        </div>
+        <div class="console-tip"><span>⌨</span> WASD / Arrows to move · Shift to sprint · Click another monster to swap</div>
+      </section>
+
+      <footer>
+        <span>MONSTARS HAVE MINDS OF THEIR OWN</span>
+        <span class="camera-help">DRAG TO ORBIT <b>·</b> SCROLL TO ZOOM <b>·</b> CLICK TO DROP</span>
+      </footer>
+
+      <div id="drop-hint">DROP A PRESENT!</div>
+      <div id="toast" role="status"></div>
+      <div id="bubbles" aria-hidden="true"></div>
+      <div id="help-modal" class="modal" aria-hidden="true">
+        <div class="modal-card">
+          <button class="modal-close" aria-label="Close controls">×</button>
+          <p class="eyebrow">THE RULES ARE SIMPLE</p>
+          <h2>Make some trouble.</h2>
+          <div class="help-grid">
+            <div><b>01</b><strong>Pick your mischief</strong><span>Choose a present, surprise, snowball, coal, monster, or axe from the tray.</span></div>
+            <div><b>02</b><strong>Aim for the snow</strong><span>Click anywhere to drop it. Hit a monster for a stronger reaction.</span></div>
+            <div><b>03</b><strong>Watch the chaos</strong><span>Monsters roam, steal, prank, argue, and chase each other on their own.</span></div>
+            <div><b>04</b><strong>Clean up the chaos</strong><span>Click TRASH (or press T), then click any monster to literally hurl it off the map.</span></div>
+            <div><b>05</b><strong>Be a monster</strong><span>Click "BE A MONSTER" (or press M) to possess one. Move with WASD/Arrows, prank [Q], throw snowballs [E], punch [R], taunt [F], use equipment [G], or hop [Space].</span></div>
+            <div><b>06</b><strong>Unleash the hand</strong><span>Click HAND (or press H) to make the giant hand act every 10–60 seconds. Click it again to stop future actions.</span></div>
+          </div>
+          <button class="modal-go">LET THEM FIGHT</button>
+        </div>
+      </div>
+      <div class="loading" id="loading">
+        <div class="loading-monster">M</div>
+        <strong>WAKING THE MONSTERS...</strong>
+        <div class="loading-bar"><span></span></div>
+      </div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
