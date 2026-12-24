@@ -263,6 +263,10 @@ let giantHand = null;
 let handCooldown = 0;
 let handAutoEnabled = false;
 let handAutoTimer = 0;
+let backgroundMode = false;
+let backgroundStartedAt = 0;
+let backgroundNextPulseAt = 0;
+let backgroundPulseCount = 0;
 
 const playerRing = new THREE.Mesh(
   new THREE.RingGeometry(0.75, 1.02, 32),
@@ -1159,14 +1163,15 @@ function updateThrownMonsters(dt) {
   }
 }
 
-function dropItem(point, directHit) {
+function dropItem(point, directHit, typeOverride = null, monsterTypeOverride = null) {
   let item;
+  const dropType = typeOverride || selectedDrop;
   let monsterType = null;
-  if (selectedDrop === 'snowball') item = makeSnowball();
-  else if (selectedDrop === 'coal') item = makeCoal();
-  else if (selectedDrop === 'axe') item = makeAxe();
-  else if (selectedDrop === 'monster') {
-    monsterType = selectedMonsterType;
+  if (dropType === 'snowball') item = makeSnowball();
+  else if (dropType === 'coal') item = makeCoal();
+  else if (dropType === 'axe') item = makeAxe();
+  else if (dropType === 'monster') {
+    monsterType = monsterTypeOverride || selectedMonsterType;
     item = makeMonsterDrop(monsterType);
   }
   else item = makePresent();
@@ -1179,7 +1184,7 @@ function dropItem(point, directHit) {
   scene.add(item);
   activeDrops.push({
     item,
-    type: selectedDrop,
+    type: dropType,
     monsterType,
     target,
     velocity: 0,
@@ -1192,12 +1197,115 @@ function dropItem(point, directHit) {
     jumpTarget: null,
     bubbleActor: null
   });
-  if (selectedDrop === 'present') {
+  if (dropType === 'present') {
     giftsLeft = Math.min(99, giftsLeft + 1);
     document.querySelector('#gift-count').textContent = giftsLeft;
   }
-  showToast(`${selectedDrop === 'coal' ? 'COAL' : selectedDrop.toUpperCase()} INCOMING!`);
-  playTone(selectedDrop === 'coal' ? 90 : selectedDrop === 'axe' ? 125 : selectedDrop === 'monster' ? 310 : 260, .12);
+  showToast(`${dropType === 'coal' ? 'COAL' : dropType.toUpperCase()} INCOMING!`);
+  playTone(dropType === 'coal' ? 90 : dropType === 'axe' ? 125 : dropType === 'monster' ? 310 : 260, .12);
+}
+
+function randomMapPoint() {
+  const angle = Math.random() * Math.PI * 2;
+  const radius = Math.sqrt(Math.random()) * 14.5;
+  return new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+}
+
+function runBackgroundAction(rewardWave = false) {
+  const rewardTypes = ['present', 'present', 'surprise', 'monster'];
+  const actionTypes = ['present', 'present', 'surprise', 'snowball', 'coal', 'axe', 'monster', 'mischief', 'mischief', 'trash', 'hand'];
+  const action = rewardWave
+    ? rewardTypes[Math.floor(Math.random() * rewardTypes.length)]
+    : actionTypes[Math.floor(Math.random() * actionTypes.length)];
+
+  if (action === 'mischief') {
+    doRandomMischief();
+    return;
+  }
+  if (action === 'hand') {
+    if (callGiantHand()) return;
+    doRandomMischief();
+    return;
+  }
+  if (action === 'trash') {
+    const candidates = monsters.filter(monster => !monster.removed && monster !== playerMonster);
+    if (candidates.length > 3) {
+      throwMonsterOffMap(candidates[Math.floor(Math.random() * candidates.length)], '◉');
+    } else {
+      dropItem(randomMapPoint(), null, 'monster', personalities[Math.floor(Math.random() * personalities.length)]);
+    }
+    return;
+  }
+
+  const targetMonster = monsters.length && Math.random() < 0.7
+    ? monsters[Math.floor(Math.random() * monsters.length)]
+    : null;
+  const point = targetMonster ? targetMonster.root.position.clone() : randomMapPoint();
+  dropItem(
+    point,
+    targetMonster,
+    action,
+    action === 'monster' ? personalities[Math.floor(Math.random() * personalities.length)] : null
+  );
+}
+
+function backgroundCrescendoLevel(elapsed) {
+  const age = elapsed - backgroundStartedAt;
+  const cycleAge = age % 48;
+  if (cycleAge >= 40) return 1;
+  return Math.min(5, 1 + Math.floor(cycleAge / 8));
+}
+
+function updateBackgroundMode(elapsed) {
+  if (!backgroundMode || document.hidden || elapsed < backgroundNextPulseAt) return;
+
+  const level = backgroundCrescendoLevel(elapsed);
+  const rewardWave = Math.random() < 0.18;
+  const actionCount = rewardWave
+    ? 2 + Math.floor(Math.random() * level)
+    : 1 + Math.floor(Math.random() * (level + 1));
+  backgroundPulseCount++;
+
+  for (let i = 0; i < actionCount; i++) {
+    runBackgroundAction(rewardWave);
+  }
+
+  if (rewardWave) {
+    addEvent('✦', `<strong>Surprise reward wave!</strong> ${actionCount} festive drops are incoming`, 'BONUS WAVE!');
+    playTone(660, .08);
+    setTimeout(() => playTone(880, .11), 90);
+  } else if (level >= 3 && backgroundPulseCount % 3 === 0) {
+    addEvent('◉', `<strong>Background crescendo ${level}/5:</strong> ${actionCount} random things just happened`);
+  }
+
+  const baseDelay = rewardWave ? 4.8 : 3.8;
+  backgroundNextPulseAt = elapsed + baseDelay - level * 0.35 + Math.random() * (4.2 - level * 0.35);
+}
+
+function setBackgroundMode(enabled) {
+  backgroundMode = enabled;
+  const button = document.querySelector('#background-toggle');
+  const impersonateButton = document.querySelector('#impersonate-toggle');
+  document.body.classList.toggle('background-mode', enabled);
+  button.classList.toggle('active', enabled);
+  button.setAttribute('aria-pressed', String(enabled));
+  button.setAttribute('aria-label', enabled ? 'Turn off background mode' : 'Turn on background mode');
+  impersonateButton.disabled = enabled;
+  controls.autoRotate = enabled;
+  controls.autoRotateSpeed = 0.32;
+
+  if (enabled) {
+    if (playerMonster) stopImpersonating();
+    if (trashMode) setTrashMode(false);
+    backgroundStartedAt = clock.elapsedTime;
+    backgroundNextPulseAt = clock.elapsedTime + 0.75;
+    backgroundPulseCount = 0;
+    showToast('BACKGROUND MODE — THE NORTH POLE PLAYS ITSELF');
+    addEvent('◉', '<strong>Background mode</strong> started. Chaos is slowly building…');
+  } else {
+    showToast('BACKGROUND MODE OFF');
+    addEvent('◉', '<strong>Background mode</strong> stopped. You have the controls again.');
+  }
 }
 
 function springSurprise(drop, victim) {
@@ -1450,6 +1558,9 @@ document.querySelector('#trash-toggle').addEventListener('click', () => {
 document.querySelector('#hand-button').addEventListener('click', () => {
   setHandAutoMode(!handAutoEnabled);
 });
+document.querySelector('#background-toggle').addEventListener('click', () => {
+  setBackgroundMode(!backgroundMode);
+});
 
 function impersonateMonster(monster) {
   if (!monster) return;
@@ -1682,8 +1793,13 @@ window.addEventListener('keydown', event => {
   }
   if (document.querySelector('#monster-picker').classList.contains('open')) return;
   if (event.code === 'KeyM') {
+    if (backgroundMode) return;
     if (playerMonster) stopImpersonating();
     else if (monsters.length) impersonateMonster(monsters[Math.floor(Math.random() * monsters.length)]);
+    return;
+  }
+  if (event.code === 'KeyB' && !modal.classList.contains('open')) {
+    setBackgroundMode(!backgroundMode);
     return;
   }
   if (event.code === 'KeyT' && !modal.classList.contains('open')) {
@@ -2245,6 +2361,7 @@ function animate() {
   }
 
   if (loadedModels) {
+    updateBackgroundMode(elapsed);
     updateHand(elapsed, dt);
     updateMonsters(elapsed, dt);
     updateThrownMonsters(dt);

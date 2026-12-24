@@ -175,6 +175,39 @@ button {
   opacity: .65;
 }
 
+.background-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-color: rgba(116, 231, 255, .55);
+  color: #9deeff;
+}
+
+.background-button span {
+  font-size: 13px;
+}
+
+.background-button:hover,
+.background-button.active {
+  border-color: #74e7ff;
+  background: rgba(116, 231, 255, .16);
+  box-shadow: 0 0 17px rgba(116, 231, 255, .28);
+}
+
+.background-button.active span {
+  animation: backgroundPulse 1.4s infinite ease-in-out;
+}
+
+#impersonate-toggle:disabled {
+  cursor: not-allowed;
+  opacity: .38;
+}
+
+body.background-mode .drop-console,
+body.background-mode .event-panel {
+  border-color: rgba(116, 231, 255, .28);
+}
+
 .trash-button span {
   font-size: 15px;
   line-height: 1;
@@ -929,6 +962,7 @@ footer {
 @keyframes eventIn { from { opacity: 0; transform: translateY(-8px); } }
 @keyframes loadingBounce { to { transform: translateY(-10px) rotate(4deg); } }
 @keyframes loadingBar { from { transform: translateX(-20%); } to { transform: translateX(180%); } }
+@keyframes backgroundPulse { 50% { opacity: .35; transform: scale(.72); } }
 
 @media (max-width: 1000px) {
   .hero-copy { width: 38vw; }
@@ -942,6 +976,8 @@ footer {
 @media (max-width: 700px) {
   .topbar { padding: 18px; }
   .pill-button { height: 33px; padding: 0 11px; font-size: 8px; letter-spacing: 1px; }
+  .background-button, .hand-button { padding: 0 8px; font-size: 0; }
+  .background-button span, .hand-button span { font-size: 14px; }
   .monster-hud .console-heading { flex-wrap: wrap; gap: 6px; }
   .night-badge, .hero-copy > p:last-child, footer, .console-tip { display: none; }
   .hero-copy { top: 92px; left: 20px; width: 80vw; }
