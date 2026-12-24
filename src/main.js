@@ -64,6 +64,8 @@ const redMat = makeMat(0xb8312f, .78);
 const goldMat = makeMat(0xe9bd57, .45, .25);
 const iceMat = makeMat(0xaed9dd, .25, .1);
 const trees = [];
+const TREE_REGROW_DELAY = 8;
+const TREE_REGROW_DURATION = 3.5;
 
 const ground = new THREE.Mesh(new THREE.CircleGeometry(38, 80), whiteMat);
 ground.rotation.x = -Math.PI / 2;
@@ -111,7 +113,15 @@ function makePine(x, z, scale = 1, snowy = true) {
   group.position.set(x, 0, z);
   group.scale.setScalar(scale);
   scene.add(group);
-  trees.push({ object: group, basePosition: group.position.clone(), scale, uprooted: false });
+  trees.push({
+    object: group,
+    basePosition: group.position.clone(),
+    baseRotation: group.rotation.clone(),
+    scale,
+    uprooted: false,
+    regrowTimer: 0,
+    regrowing: false
+  });
   return group;
 }
 
@@ -550,6 +560,9 @@ function releaseHandTarget(action) {
     kind: action.targetKind,
     drop: action.targetKind === 'present' ? action.target : null
   });
+  if (action.targetKind === 'tree') {
+    action.target.regrowTimer = TREE_REGROW_DELAY;
+  }
   if (action.targetKind === 'present') {
     const index = activeDrops.indexOf(action.target);
     if (index >= 0) activeDrops.splice(index, 1);
@@ -563,6 +576,42 @@ function releaseHandTarget(action) {
   );
   updateChaos(action.targetKind === 'tree' ? 13 : 7);
   playTone(action.targetKind === 'tree' ? 62 : 260, .2);
+}
+
+function updateTrees(dt) {
+  for (const tree of trees) {
+    if (!tree.uprooted) continue;
+
+    tree.regrowTimer -= dt;
+    if (tree.regrowTimer > 0) continue;
+
+    if (!tree.regrowing) {
+      tree.regrowing = true;
+      tree.object.position.copy(tree.basePosition);
+      tree.object.position.y = -0.8 * tree.scale;
+      tree.object.rotation.copy(tree.baseRotation);
+      tree.object.scale.setScalar(0.02 * tree.scale);
+      scene.add(tree.object);
+      effects.spawnBurst(tree.object.position, 9, 0xdcefe4, {
+        shape: 'snow', speed: 2, upward: 1.8, life: .7, scale: .75
+      });
+    }
+
+    const progress = THREE.MathUtils.clamp(-tree.regrowTimer / TREE_REGROW_DURATION, 0, 1);
+    const eased = THREE.MathUtils.smoothstep(progress, 0, 1);
+    tree.object.scale.setScalar(Math.max(0.02, eased) * tree.scale);
+    tree.object.position.y = THREE.MathUtils.lerp(-0.8 * tree.scale, tree.basePosition.y, eased);
+
+    if (progress < 1) continue;
+
+    tree.object.position.copy(tree.basePosition);
+    tree.object.rotation.copy(tree.baseRotation);
+    tree.object.scale.setScalar(tree.scale);
+    tree.uprooted = false;
+    tree.regrowing = false;
+    tree.regrowTimer = 0;
+    effects.spawnRing(tree.basePosition, 0x65d4af, 2.2 * tree.scale, .45);
+  }
 }
 
 function updateHand(time, dt) {
@@ -2362,6 +2411,7 @@ function animate() {
 
   if (loadedModels) {
     updateBackgroundMode(elapsed);
+    updateTrees(dt);
     updateHand(elapsed, dt);
     updateMonsters(elapsed, dt);
     updateThrownMonsters(dt);
