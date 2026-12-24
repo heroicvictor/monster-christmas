@@ -225,6 +225,7 @@ const modelPaths = {
   hand: new URL('../hand.glb', import.meta.url).href
 };
 const INITIAL_MONSTER_COUNT = 5;
+const MAX_BACKGROUND_MONSTER_COUNT = 8;
 const names = ['Grumble', 'Mistletoad', 'Fang', 'Tinsel', 'Bitey', 'Brrruno', 'Nibbles', 'Frostbite', 'Jangles', 'Lumpy', 'Ziggy', 'Gulbo'];
 const personalities = ['hat', 'snowman', 'crab', 'bat', 'jerk'];
 const monsterHeights = {
@@ -1260,19 +1261,25 @@ function randomMapPoint() {
   return new THREE.Vector3(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
 }
 
+function backgroundMonsterCount() {
+  const livingMonsters = monsters.filter(monster => !monster.removed).length;
+  const incomingMonsters = activeDrops.filter(drop =>
+    drop.type === 'monster' && !drop.landed && !drop.consumed
+  ).length;
+  return livingMonsters + incomingMonsters;
+}
+
 function runBackgroundAction(rewardWave = false) {
-  const rewardTypes = ['present', 'present', 'surprise', 'monster'];
-  const actionTypes = ['present', 'present', 'surprise', 'snowball', 'coal', 'axe', 'monster', 'mischief', 'mischief', 'trash', 'hand'];
-  const action = rewardWave
+  const rewardTypes = ['present', 'present', 'surprise'];
+  const actionTypes = ['present', 'present', 'surprise', 'snowball', 'coal', 'axe', 'monster', 'mischief', 'mischief', 'trash'];
+  let action = rewardWave
     ? rewardTypes[Math.floor(Math.random() * rewardTypes.length)]
     : actionTypes[Math.floor(Math.random() * actionTypes.length)];
 
-  if (action === 'mischief') {
-    doRandomMischief();
-    return;
+  if (action === 'monster' && backgroundMonsterCount() >= MAX_BACKGROUND_MONSTER_COUNT) {
+    action = 'present';
   }
-  if (action === 'hand') {
-    if (callGiantHand()) return;
+  if (action === 'mischief') {
     doRandomMischief();
     return;
   }
@@ -1280,8 +1287,10 @@ function runBackgroundAction(rewardWave = false) {
     const candidates = monsters.filter(monster => !monster.removed && monster !== playerMonster);
     if (candidates.length > 3) {
       throwMonsterOffMap(candidates[Math.floor(Math.random() * candidates.length)], '◉');
-    } else {
+    } else if (backgroundMonsterCount() < MAX_BACKGROUND_MONSTER_COUNT) {
       dropItem(randomMapPoint(), null, 'monster', personalities[Math.floor(Math.random() * personalities.length)]);
+    } else {
+      doRandomMischief();
     }
     return;
   }
