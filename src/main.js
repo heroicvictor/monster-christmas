@@ -265,6 +265,8 @@ let audioContext;
 let toastTimer;
 let playerMonster = null;
 let trashMode = false;
+let pickupMode = false;
+let heldDrop = null;
 let playerVelocityY = 0;
 let playerCooldown = 0;
 let returningCamera = false;
@@ -513,6 +515,7 @@ function callGiantHand() {
 }
 
 function setHandAutoMode(enabled) {
+  if (enabled && pickupMode) setPickupMode(false);
   handAutoEnabled = enabled;
   handAutoTimer = 0;
   const button = document.querySelector('#hand-button');
@@ -545,6 +548,14 @@ function releaseHandTarget(action) {
     monster => monster.root.position,
     monster => !monster.removed && monster.root.position !== object.position
   );
+  if (action.targetKind === 'present' && pickupMode) {
+    action.target.grabbedByHand = false;
+    action.target.landed = false;
+    action.target.velocity = 0;
+    action.target.target.copy(action.target.item.position).setY(0);
+    action.target.directHit = null;
+    return;
+  }
   const launchTarget = victim?.root.position.clone() || new THREE.Vector3(-object.position.x, 0, -object.position.z);
   const direction = launchTarget.sub(object.position);
   direction.y = 0;
@@ -1077,6 +1088,8 @@ function makeAxe() {
 
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
+const pickupPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.8);
+const pickupPoint = new THREE.Vector3();
 let pointerDown = null;
 let wasDragging = false;
 
@@ -1087,6 +1100,21 @@ controls.addEventListener('start', () => {
 canvas.addEventListener('pointerdown', event => {
   pointerDown = { x: event.clientX, y: event.clientY };
   wasDragging = false;
+  if (pickupMode && event.button === 0) {
+    const pickupHit = findPickupHit(event);
+    if (pickupHit) {
+      heldDrop = pickupHit;
+      heldDrop.directHit = null;
+      heldDrop.snatched = false;
+      heldDrop.landed = false;
+      heldDrop.velocity = 0;
+      heldDrop.age = 0;
+      heldDrop.item.position.y = 1.8;
+      canvas.setPointerCapture(event.pointerId);
+      event.preventDefault();
+      showToast(`PICKED UP ${heldDrop.type === 'coal' ? 'COAL' : heldDrop.type.toUpperCase()} — DRAG TO PLAY`);
+    }
+  }
 });
 
 canvas.addEventListener('pointermove', event => {
@@ -1094,6 +1122,19 @@ canvas.addEventListener('pointermove', event => {
   document.querySelector('#drop-hint').style.left = `${event.clientX}px`;
   document.querySelector('#drop-hint').style.top = `${event.clientY}px`;
   if (pointerDown && Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y) > 5) wasDragging = true;
+  if (pickupMode && heldDrop) {
+    pointer.x = event.clientX / window.innerWidth * 2 - 1;
+    pointer.y = -(event.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    if (raycaster.ray.intersectPlane(pickupPlane, pickupPoint)) {
+      heldDrop.item.position.set(
+        THREE.MathUtils.clamp(pickupPoint.x, -22, 22),
+        1.8,
+        THREE.MathUtils.clamp(pickupPoint.z, -18, 18)
+      );
+      heldDrop.target.copy(heldDrop.item.position).setY(0);
+    }
+  }
 });
 
 canvas.addEventListener('pointerleave', () => {
@@ -1101,6 +1142,22 @@ canvas.addEventListener('pointerleave', () => {
 });
 
 canvas.addEventListener('pointerup', event => {
+  if (pickupMode && heldDrop) {
+    heldDrop.landed = false;
+    heldDrop.velocity = 0;
+    heldDrop.target.copy(heldDrop.item.position).setY(0);
+    heldDrop = null;
+    wasDragging = false;
+    pointerDown = null;
+    if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    showToast('OBJECT DROPPED — PICK IT UP AGAIN ANYTIME');
+    playTone(260, .08);
+    return;
+  }
+  if (pickupMode) {
+    pointerDown = null;
+    return;
+  }
   if (event.button !== 0 || wasDragging || pointerDown && Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y) > 5) return;
   pointer.x = event.clientX / window.innerWidth * 2 - 1;
   pointer.y = -(event.clientY / window.innerHeight) * 2 + 1;
@@ -1130,8 +1187,23 @@ canvas.addEventListener('pointerup', event => {
   }
 });
 
+function findPickupHit(event) {
+  pointer.x = event.clientX / window.innerWidth * 2 - 1;
+  pointer.y = -(event.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const candidates = activeDrops
+    .filter(drop => drop.landed && !drop.consumed && drop.type !== 'surprise' && !drop.grabbedByHand)
+    .map(drop => drop.item);
+  const hits = raycaster.intersectObjects(candidates, true);
+  if (!hits.length) return null;
+  let object = hits[0].object;
+  while (object && !object.userData.pickupDrop) object = object.parent;
+  return object?.userData.pickupDrop || null;
+}
+
 function setTrashMode(enabled) {
   trashMode = enabled;
+  if (trashMode && pickupMode) setPickupMode(false);
   if (trashMode && playerMonster) stopImpersonating();
   document.body.classList.toggle('trashing', trashMode);
   const button = document.querySelector('#trash-toggle');
@@ -1140,6 +1212,33 @@ function setTrashMode(enabled) {
   const hint = document.querySelector('#drop-hint');
   hint.textContent = trashMode ? 'YEET THIS MONSTER!' : 'DROP A PRESENT!';
   showToast(trashMode ? 'TRASH MODE — CLICK A MONSTER' : 'TRASH MODE OFF');
+}
+
+function setPickupMode(enabled) {
+  pickupMode = enabled;
+  if (pickupMode) {
+    if (trashMode) setTrashMode(false);
+    if (backgroundMode) setBackgroundMode(false);
+    if (handAutoEnabled) setHandAutoMode(false);
+    if (playerMonster) stopImpersonating();
+    for (const drop of activeDrops) {
+      if (drop.type !== 'surprise') drop.age = 0;
+    }
+  } else if (heldDrop) {
+    heldDrop.landed = false;
+    heldDrop.velocity = 0;
+    heldDrop = null;
+  }
+  controls.enabled = !pickupMode;
+  document.body.classList.toggle('picking-up', pickupMode);
+  const button = document.querySelector('#pickup-toggle');
+  button.classList.toggle('active', pickupMode);
+  button.setAttribute('aria-pressed', String(pickupMode));
+  const hint = document.querySelector('#drop-hint');
+  hint.textContent = pickupMode ? 'CLICK AN OBJECT TO PICK IT UP!' : 'DROP A PRESENT!';
+  showToast(pickupMode
+    ? 'PICK UP MODE — DRAG LANDED OBJECTS TO PLAY (SURPRISES STILL POP!)'
+    : 'PICK UP MODE OFF');
 }
 
 function throwMonsterOffMap(monster, icon = '⌫', byHand = false) {
@@ -1232,7 +1331,7 @@ function dropItem(point, directHit, typeOverride = null, monsterTypeOverride = n
   item.position.set(target.x + (Math.random() - .5), 15, target.z);
   item.rotation.y = Math.random() * Math.PI;
   scene.add(item);
-  activeDrops.push({
+  const drop = {
     item,
     type: dropType,
     monsterType,
@@ -1246,7 +1345,9 @@ function dropItem(point, directHit, typeOverride = null, monsterTypeOverride = n
     jumpOrigin: null,
     jumpTarget: null,
     bubbleActor: null
-  });
+  };
+  item.userData.pickupDrop = drop;
+  activeDrops.push(drop);
   if (dropType === 'present') {
     giftsLeft = Math.min(99, giftsLeft + 1);
     document.querySelector('#gift-count').textContent = giftsLeft;
@@ -1353,6 +1454,7 @@ function setBackgroundMode(enabled) {
   controls.autoRotateSpeed = 0.32;
 
   if (enabled) {
+    if (pickupMode) setPickupMode(false);
     if (playerMonster) stopImpersonating();
     if (trashMode) setTrashMode(false);
     backgroundStartedAt = clock.elapsedTime;
@@ -1536,9 +1638,11 @@ function landDrop(drop) {
   }
   target.bonked = 1;
   if (drop.type === 'present') {
-    drop.snatched = true;
-    drop.consumed = true;
-    scene.remove(drop.item);
+    if (!pickupMode) {
+      drop.snatched = true;
+      drop.consumed = true;
+      scene.remove(drop.item);
+    }
     givePresentEquipment(target);
     if (giftsLeft > 0) giftsLeft--;
     updateChaos(8);
@@ -1613,6 +1717,9 @@ document.querySelector('#clear-events').addEventListener('click', () => {
 document.querySelector('#trash-toggle').addEventListener('click', () => {
   setTrashMode(!trashMode);
 });
+document.querySelector('#pickup-toggle').addEventListener('click', () => {
+  setPickupMode(!pickupMode);
+});
 document.querySelector('#hand-button').addEventListener('click', () => {
   setHandAutoMode(!handAutoEnabled);
 });
@@ -1623,6 +1730,7 @@ document.querySelector('#background-toggle').addEventListener('click', () => {
 function impersonateMonster(monster) {
   if (!monster) return;
   if (trashMode) setTrashMode(false);
+  if (pickupMode) setPickupMode(false);
   playerMonster = monster;
   playerVelocityY = 0;
   returningCamera = false;
@@ -1864,6 +1972,10 @@ window.addEventListener('keydown', event => {
     setTrashMode(!trashMode);
     return;
   }
+  if (event.code === 'KeyP' && !modal.classList.contains('open')) {
+    setPickupMode(!pickupMode);
+    return;
+  }
   if (event.code === 'KeyH' && !modal.classList.contains('open')) {
     setHandAutoMode(!handAutoEnabled);
     return;
@@ -2017,6 +2129,12 @@ function updatePlayerMonster(monster, time, dt) {
   }
 
   // Snatch useful drops when walking over them.
+  if (pickupMode) {
+    playerRing.position.set(pos.x, 0.035, pos.z);
+    const pulse = 1 + Math.sin(time * 5) * 0.08;
+    playerRing.scale.setScalar(pulse);
+    return;
+  }
   for (let i = activeDrops.length - 1; i >= 0; i--) {
     const drop = activeDrops[i];
     if (monster.type === 'jerk' && drop.landed && drop.type === 'coal') {
@@ -2136,7 +2254,7 @@ function updateMonsters(time, dt) {
     const pos = monster.root.position;
     let speed = monster.speed;
     let isCurious = false;
-    if (monster.state === 'wandering' && !monster.target) {
+    if (monster.state === 'wandering' && !monster.target && !pickupMode) {
       let nearestDrop = null;
       let nearestDist = 6.5;
       for (let i = activeDrops.length - 1; i >= 0; i--) {
@@ -2291,6 +2409,8 @@ function lerpAngle(a, b, t) {
 function updateDrops(dt) {
   for (let i = activeDrops.length - 1; i >= 0; i--) {
     const drop = activeDrops[i];
+    if (drop === heldDrop) continue;
+    if (pickupMode && drop.type !== 'surprise') drop.age = 0;
     drop.age += dt;
     if (!drop.landed) {
       drop.velocity += 28 * dt;
@@ -2347,7 +2467,7 @@ function updateDrops(dt) {
     } else {
       drop.item.rotation.x = THREE.MathUtils.lerp(drop.item.rotation.x, 0, dt * 8);
       drop.item.rotation.z = THREE.MathUtils.lerp(drop.item.rotation.z, 0, dt * 8);
-      if (drop.age > (drop.type === 'coal' ? 12 : 6)) {
+      if (!pickupMode && drop.age > (drop.type === 'coal' ? 12 : 6)) {
         scene.remove(drop.item);
         activeDrops.splice(i, 1);
       }
